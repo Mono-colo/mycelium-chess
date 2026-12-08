@@ -97,7 +97,7 @@ function render(feedback) {
   byId('round').textContent = '第 '+(1+Math.floor((state.step-(state.winner?1:0))/2))+' 回合';
   if (computerTurn()) byId('prompt').textContent = state.deploying ? '电脑正在部署奖励棋子…' : '电脑正在思考…';
 byId('players').innerHTML = [1,2].map(side => '<div class="player '+(state.turn===side?'active ':'')+(side===2?'rp':'')+'"><div>'+piece(side)+'<b>'+names[side]+'</b>'+(computerSide ? '<span class="controller">'+(side===computerSide?'电脑':'你')+'</span>' : '')+'</div><span class="count">'+state.cells.filter(value=>value===side).length+'<small>枚</small></span></div>').join('');
-  byId('claim').textContent = state.sealed ? 'E5 已永久封闭' : state.owner ? names[state.owner]+'已领取' : Game.nutrientAvailable(state) ? '待争夺' : '第 5 回合出现';
+  byId('claim').textContent = state.sealed ? 'E5 已永久封闭' : state.owner ? names[state.owner]+'已领取' : Game.nutrientAvailable(state) ? '待争夺' : '第 5 回合青菌走完后出现';
   byId('moves').textContent = history.length+' 条';
   byId('log').innerHTML = history.length ? history.map((entry,index) => '<div class="entry"><time>'+String(index+1).padStart(2,'0')+'</time><b class="dot '+(entry.before.turn===2?'red':'')+'"></b>'+names[entry.before.turn]+(entry.source===null?'部署':'移动')+(entry.converted?' · 同化 '+entry.converted+' 枚':'')+'<strong>'+(entry.source===null?'＋':coord(entry.source)+' → ')+coord(entry.dest)+'</strong></div>').reverse().join('') : '<div class="empty"><i>'+icon('sprout')+'</i>等待第一步落子</div>';
   byId('undo').disabled = !history.some(entry => entry.before.turn !== computerSide);
@@ -191,6 +191,6 @@ byId('mode').onchange = () => {
 };
 byId('modal').addEventListener('close', scheduleComputer);
 byId('restart').onclick = () => dialog('重新开始对弈？','<p>当前棋局和行动记录将清空，青菌方重新先行。</p>','重新开始',()=>newGame(computerSide));
-byId('rules').onclick = () => dialog('游戏规则','<p><b>开局</b>　双方各有八枚棋子，分列两端底线，青菌方先行。</p><p><b>移动</b>　选取八邻格内至少有两枚己子的棋子，移至任意空格。移开后，落点的八邻格内须仍有至少一枚其他己子。</p><p><b>三气同化</b>　移动或部署后，逐枚检查落点上下左右的敌子。某枚敌子自身的四邻格中有至少三格被己子占据，就只同化这一枚。若多枚同时满足，则同时变色。移动和部署都先试算同化：若落子自身仍被至少三面敌子包围，该步无效；若反包围后敌子只占两面或更少，则可落子。抵达底线也须通过这一判定。边线不计数，死子参与计数且变色后仍保持翻面。</p><p><b>孤子翻面</b>　每次落子后，双方八邻格内没有同色棋子的活子同时翻面。死子永久占格，仍算作己子，可支持选子、落点和部署。</p><p><b>营养点</b>　第五回合开始时，E5 及周围八格内的双方棋子全部翻面。若此时 E5 有棋子，营养点永久封闭；若 E5 为空，之后率先抵达的一方获得一枚额外棋子。将它部署到与己子相邻的空格后，轮到对方行动。</p><p><b>获胜</b>　率先将己方棋子移至或部署至对方底线，即获胜。轮到一方行动时，若没有任何合法走法，该方自动判负。</p>','知道了');
+byId('rules').onclick = () => dialog('游戏规则','<p><b>开局</b>　双方各有八枚棋子，分列两端底线，青菌方先行。</p><p><b>移动</b>　选取八邻格内至少有两枚己子的棋子，移至任意空格。移开后，落点的八邻格内须仍有至少一枚其他己子。</p><p><b>三气同化</b>　移动或部署后，逐枚检查落点上下左右的敌子。某枚敌子自身的四邻格中有至少三格被己子占据，就只同化这一枚。若多枚同时满足，则同时变色。移动和部署都先试算同化：若落子自身仍被至少三面敌子包围，该步无效；若反包围后敌子只占两面或更少，则可落子。抵达底线也须通过这一判定。边线不计数，死子参与计数且变色后仍保持翻面。</p><p><b>孤子翻面</b>　每次落子后，双方八邻格内没有同色棋子的活子同时翻面。死子永久占格，仍算作己子，可支持选子、落点和部署。</p><p><b>营养点</b>　第五回合青菌方走完后、赤菌方行动前，E5 及周围八格内的双方棋子全部翻面。若此时 E5 有棋子，营养点永久封闭；若 E5 为空，之后率先抵达的一方获得一枚额外棋子。将它部署到与己子相邻的空格后，轮到对方行动。</p><p><b>获胜</b>　率先将己方棋子移至或部署至对方底线，即获胜。轮到一方行动时，若没有任何合法走法，该方自动判负。</p>','知道了');
 byId('modal').setAttribute('aria-labelledby','dialogTitle');
 render();

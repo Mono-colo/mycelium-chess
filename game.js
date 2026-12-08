@@ -1,6 +1,6 @@
 'use strict';
 function createGame() {
-  const size = 9, center = 40, nutrientStep = 8;
+  const size = 9, center = 40, nutrientStep = 9;
   function initial() {
     const cells = Array(81).fill(0);
     for (let column = 0; column < size; column++) {
