@@ -42,9 +42,15 @@ function createGame() {
     return !state.winner && !state.deploying && state.cells[index] === state.turn && !state.flipped[index] &&
       adjacent[index].filter(other => state.cells[other] === state.turn).length >= 2;
   }
+  function surroundedAfterMove(state, source, dest) {
+    const enemy = 3 - state.turn;
+    if (occupiedSides(state.cells, dest, enemy) < 3) return false;
+    const placed = place(state, source, dest);
+    return occupiedSides(placed.cells, dest, enemy) >= 3;
+  }
   function supported(state, source, dest) {
     return state.cells[dest] === 0 && adjacent[dest].some(other =>
-      other !== source && state.cells[other] === state.turn);
+      other !== source && state.cells[other] === state.turn) && !surroundedAfterMove(state, source, dest);
   }
   function targets(state, source) {
     if (state.winner || (state.deploying ? source !== null : !movable(state, source))) return [];
@@ -83,6 +89,6 @@ function createGame() {
     }
     return next;
   }
-  return {initial, adjacent, orthogonal, occupiedSides, supported, center, nutrientArea, nutrientStep, nutrientAvailable, movable, targets, play};
+  return {initial, adjacent, orthogonal, occupiedSides, surroundedAfterMove, supported, center, nutrientArea, nutrientStep, nutrientAvailable, movable, targets, play};
 }
 const Game = createGame();

@@ -54,8 +54,12 @@ function createComputer(Game) {
       for (let pos = goal; pos < goal + 9; pos++) {
         const allies = support[owner][pos];
         if (!allies) continue;
-        scores[owner] += 3;
-        if (state.cells[pos]) continue;
+        if (state.cells[pos]) {
+          scores[owner] += 3;
+          continue;
+        }
+        const encircled = Game.occupiedSides(state.cells, pos, 3 - owner) >= 3;
+        if (!encircled) scores[owner] += 3;
         const soleSource = mobile[owner] === 1 && allies === 1 &&
           Game.adjacent[pos].some(other => canMove[other] && state.cells[other] === owner);
         if (state.deploying && state.turn === owner) {
@@ -69,7 +73,8 @@ function createComputer(Game) {
       scores[owner] += 7 * Math.min(3, mobile[owner]);
       if (!mobile[owner]) scores[owner] -= 65;
       if (state.owner === owner) scores[owner] += 22;
-      if (Game.nutrientAvailable(state) && mobile[owner] && support[owner][Game.center]) {
+      if (Game.nutrientAvailable(state) && support[owner][Game.center] &&
+          attackers.some(source => Game.supported(attack, source, Game.center))) {
         scores[owner] += state.turn === owner ? 12 : 5;
       }
       if (threats && state.turn === owner) return owner === side ? winScore - 100 : 100 - winScore;
@@ -101,8 +106,11 @@ function createComputer(Game) {
       list.sort((left, right) => right.score - left.score);
       const limit = position === state ? 12 : 6;
       const best = list.slice(0, Math.ceil(limit / 2));
+      const breakout = list.find(move => move.next.changed.length &&
+        Game.occupiedSides(position.cells, move.dest, 3 - position.turn) >= 3);
+      if (breakout && !best.includes(breakout)) best.push(breakout);
       const destinations = new Set(best.map(move => move.dest));
-      for (const move of list.slice(best.length)) {
+      for (const move of list) {
         if (best.length >= limit || move.score < list[0].score - 12) break;
         if (!destinations.has(move.dest)) {
           best.push(move);
