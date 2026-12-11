@@ -76,6 +76,32 @@ const squares = Array.from({length:81}, (_,index) => {
   byId('board').append(square);
   return square;
 });
+function nutrientStatus() {
+  if (state.sealed) return 'E5 已永久封闭';
+  if (state.step < Game.nutrientStep) return state.winner ? '首投前终局' : '第 5 回合青菌走完后出现';
+  if (state.variant !== 'double') return state.owner ? names[state.owner]+'已领取' : '待争夺';
+  const first = state.owner ? '首枚归'+names[state.owner] : '首枚待争夺';
+  if (state.secondOwner === 0) return first+' · 第二枚待争夺';
+  if (state.secondOwner) return first+' · 第二枚归'+names[state.secondOwner];
+  if (state.step >= Game.secondNutrientStep) return first+' · 本局未补投';
+  return state.winner ? first : first+' · 第 10 回合末可补投';
+}
+function nutrientEvent(before, after) {
+  if (after.pulse) {
+    const event = after.step === Game.nutrientStep ? 'E5 首投' : 'E5 补投';
+    const notes = [event];
+    if (after.pulse.killed) notes.push('翻面 '+after.pulse.killed+' 枚');
+    if (after.pulse.removed) notes.push('清除 '+after.pulse.removed+' 枚');
+    if (after.sealed) notes.push('中心封闭');
+    return notes.join(' · ');
+  }
+  if (after.deploying) return before.owner ? '领取第二枚营养点' : '领取首枚营养点';
+  if (after.variant === 'double' && !after.sealed && !after.winner &&
+      after.step === Game.secondNutrientStep && before.step < after.step) {
+    return after.owner ? 'E5 有子，跳过补投' : '首枚尚在，跳过补投';
+  }
+  return '';
+}
 function render(feedback) {
   const options = selected !== null || state.deploying ? Game.targets(state, selected) : [];
   const last = history[history.length - 1];
@@ -97,9 +123,9 @@ function render(feedback) {
   byId('round').textContent = '第 '+(1+Math.floor((state.step-(state.winner?1:0))/2))+' 回合';
   if (computerTurn()) byId('prompt').textContent = state.deploying ? '电脑正在部署奖励棋子…' : '电脑正在思考…';
 byId('players').innerHTML = [1,2].map(side => '<div class="player '+(state.turn===side?'active ':'')+(side===2?'rp':'')+'"><div>'+piece(side)+'<b>'+names[side]+'</b>'+(computerSide ? '<span class="controller">'+(side===computerSide?'电脑':'你')+'</span>' : '')+'</div><span class="count">'+state.cells.filter(value=>value===side).length+'<small>枚</small></span></div>').join('');
-  byId('claim').textContent = state.sealed ? 'E5 已永久封闭' : state.owner ? names[state.owner]+'已领取' : Game.nutrientAvailable(state) ? '待争夺' : '第 5 回合青菌走完后出现';
+  byId('claim').textContent = nutrientStatus();
   byId('moves').textContent = history.length+' 条';
-  byId('log').innerHTML = history.length ? history.map((entry,index) => '<div class="entry"><time>'+String(index+1).padStart(2,'0')+'</time><b class="dot '+(entry.before.turn===2?'red':'')+'"></b>'+names[entry.before.turn]+(entry.source===null?'部署':'移动')+(entry.converted?' · 同化 '+entry.converted+' 枚':'')+'<strong>'+(entry.source===null?'＋':coord(entry.source)+' → ')+coord(entry.dest)+'</strong></div>').reverse().join('') : '<div class="empty"><i>'+icon('sprout')+'</i>等待第一步落子</div>';
+  byId('log').innerHTML = history.length ? history.map((entry,index) => '<div class="entry"><time>'+String(index+1).padStart(2,'0')+'</time><b class="dot '+(entry.before.turn===2?'red':'')+'"></b><span>'+names[entry.before.turn]+(entry.source===null?'部署':'移动')+(entry.converted?' · 同化 '+entry.converted+' 枚':'')+(entry.nutrientNote?'<small class="entry-note">'+entry.nutrientNote+'</small>':'')+'</span><strong>'+(entry.source===null?'＋':coord(entry.source)+' → ')+coord(entry.dest)+'</strong></div>').reverse().join('') : '<div class="empty"><i>'+icon('sprout')+'</i>等待第一步落子</div>';
   byId('undo').disabled = !history.some(entry => entry.before.turn !== computerSide);
 }
 function tone() {
@@ -117,7 +143,12 @@ function tone() {
 }
 function clickSquare(index) {
   if (state.winner || computerTurn()) return;
-  if (state.flipped[index]) { render('这枚死子永久占格，仍计入同色棋子的邻接数。'); return; }
+  if (state.flipped[index]) {
+    render(state.variant === 'double' && Game.nutrientArea.includes(index)
+      ? '死子仍可支援己子。营养点投放时，中心九格内已有的死子会被清除。'
+      : '这枚死子永久占格，仍计入同色棋子的邻接数。');
+    return;
+  }
   if (!state.deploying && state.cells[index]===state.turn) {
     if (!Game.movable(state,index)) { render('这枚棋子周围需要至少两枚己方棋子。'); return; }
     selected = selected === index ? null : index;
@@ -134,7 +165,7 @@ function clickSquare(index) {
   commitMove(selected, index, next);
 }
 function commitMove(source, dest, next) {
-  history.push({before:state, source, dest, converted:next.changed.length});
+  history.push({before:state, source, dest, converted:next.changed.length, nutrientNote:nutrientEvent(state, next)});
   state = next; selected = null; tone(); render();
   if (state.winner) {
     const winner = names[state.winner];
@@ -177,20 +208,37 @@ function dialog(title,html,action,onConfirm) {
   byId('modal').showModal();
 }
 byId('cancel').onclick = () => byId('modal').close();
-function newGame(side) {
+function newGame(side, variant = state.variant) {
   computerSide = side;
   byId('mode').value = String(side);
-  state = Game.initial(); history = []; selected = null;
+  byId('variant').value = variant;
+  state = Game.initial(variant); history = []; selected = null;
   render(); scheduleComputer();
 }
-byId('mode').onchange = () => {
+function changeSettings() {
   const side = Number(byId('mode').value);
-  if (!history.length || state.winner) { newGame(side); return; }
+  const variant = byId('variant').value;
+  if (!history.length || state.winner) { newGame(side, variant); return; }
   byId('mode').value = String(computerSide);
-  dialog('切换对弈模式？','<p>切换后将开始新棋局。</p>','开始新局',()=>newGame(side));
-};
+  byId('variant').value = state.variant;
+  dialog('切换对局设置？','<p>切换后将开始新棋局。</p>','开始新局',()=>newGame(side, variant));
+}
+byId('mode').onchange = changeSettings;
+byId('variant').onchange = changeSettings;
 byId('modal').addEventListener('close', scheduleComputer);
 byId('restart').onclick = () => dialog('重新开始对弈？','<p>当前棋局和行动记录将清空，青菌方重新先行。</p>','重新开始',()=>newGame(computerSide));
-byId('rules').onclick = () => dialog('游戏规则','<p><b>开局</b>　双方各有八枚棋子，分列两端底线，青菌方先行。</p><p><b>移动</b>　选取八邻格内至少有两枚己子的棋子，移至任意空格。移开后，落点的八邻格内须仍有至少一枚其他己子。</p><p><b>三气同化</b>　移动或部署后，逐枚检查落点上下左右的敌子。某枚敌子自身的四邻格中有至少三格被己子占据，就只同化这一枚。若多枚同时满足，则同时变色。移动和部署都先试算同化：若落子自身仍被至少三面敌子包围，该步无效；若反包围后敌子只占两面或更少，则可落子。抵达底线也须通过这一判定。边线不计数，死子参与计数且变色后仍保持翻面。</p><p><b>孤子翻面</b>　每次落子后，双方八邻格内没有同色棋子的活子同时翻面。死子永久占格，仍算作己子，可支持选子、落点和部署。</p><p><b>营养点</b>　第五回合青菌方走完后、赤菌方行动前，E5 及周围八格内的双方棋子全部翻面。若此时 E5 有棋子，营养点永久封闭；若 E5 为空，之后率先抵达的一方获得一枚额外棋子。将它部署到与己子相邻的空格后，轮到对方行动。</p><p><b>获胜</b>　率先将己方棋子移至或部署至对方底线，即获胜。轮到一方行动时，若没有任何合法走法，该方自动判负。</p>','知道了');
+byId('rules').onclick = () => {
+  const double = state.variant === 'double';
+  const isolation = '<p><b>孤子翻面</b>　每次落子后，双方八邻格内没有同色棋子的活子同时翻面。'
+    +(double ? '死子在被清除前仍占格。' : '死子永久占格。')+'死子仍算作己子，可支持选子、落点和部署。</p>';
+  const release = double
+    ? '每次实际投放时，E5 及周围八格内的活子翻面留在原格，原有的死子清除。失去最后一枚邻接己子的活子也会翻面。'
+    : '投放时，E5 及周围八格内的双方棋子全部翻面，原有的死子保留。';
+  const nutrient = '<p><b>营养点</b>　第五回合青菌方走完后首投。'+release
+    +'首投结算后，若 E5 仍有棋子，营养点永久封闭。若 E5 为空，率先抵达的一方获得一枚奖励棋子，按落子规则部署后轮到对方。</p>';
+  const refill = double ? '<p><b>第二次投放</b>　第十回合赤菌方完成行动（含奖励部署）后，若首枚已领取且 E5 为空，就在 E5 补投一次。双方都可以领取，包括拿过首枚的一方。条件未满足则跳过，本局不再补投。</p>' : '';
+  dialog('游戏规则 · '+(double ? '双投' : '经典单投'),
+    '<p><b>开局</b>　双方各有八枚棋子，分列两端底线，青菌方先行。</p><p><b>移动</b>　选取八邻格内至少有两枚己子的棋子，移至任意空格。移开后，落点的八邻格内须仍有至少一枚其他己子。</p><p><b>三气同化</b>　移动或部署后，逐枚检查落点上下左右的敌子。某枚敌子自身的四邻格中有至少三格被己子占据，就只同化这一枚。若多枚同时满足，则同时变色。移动和部署都先试算同化：若落子自身仍被至少三面敌子包围，该步无效；若反包围后敌子只占两面或更少，则可落子。抵达底线也须通过这一判定。边线不计数，死子参与计数且变色后仍保持翻面。</p>'+isolation+nutrient+refill+'<p><b>获胜</b>　率先将己方棋子移至或部署至对方底线，即获胜。轮到一方行动时，若没有任何合法走法，该方自动判负。</p>','知道了');
+};
 byId('modal').setAttribute('aria-labelledby','dialogTitle');
-render();
+newGame(0, 'single');

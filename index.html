@@ -6,12 +6,16 @@
 </head>
 <body>
 <header><div class="bar"><div class="brand"><canvas id="logo" width="80" height="80" aria-hidden="true"></canvas><strong>菌丝棋</strong><span>MYCELIUM CHESS</span></div><nav><button id="sound" aria-pressed="false" title="开启音效"><i data-icon="sound"></i><span>音效关</span></button><b></b><button id="rules"><i data-icon="book"></i>游戏规则</button></nav></div></header>
-<main><section class="heading"><div><div class="kicker"><span></span> LOCAL MATCH</div><h1>本地对弈</h1><label class="mode-picker">对弈模式 <select id="mode"><option value="0">双人同屏</option><option value="2">人机 · 我执青先行</option><option value="1">人机 · 我执赤后行</option></select></label></div><div class="tools"><button id="undo" disabled><i data-icon="undo"></i>悔棋</button><button id="restart"><i data-icon="reset"></i>重新开始</button></div></section>
+<main><section class="heading"><div><div class="kicker"><span></span> LOCAL MATCH</div><h1>本地对弈</h1>
+<div class="match-settings">
+  <label class="mode-picker">对弈模式 <select id="mode"><option value="0">双人同屏</option><option value="2">人机 · 我执青先行</option><option value="1">人机 · 我执赤后行</option></select></label>
+  <label class="mode-picker">营养点规则 <select id="variant"><option value="single">经典单投</option><option value="double">双投</option></select></label>
+</div></div><div class="tools"><button id="undo" disabled><i data-icon="undo"></i>悔棋</button><button id="restart"><i data-icon="reset"></i>重新开始</button></div></section>
 <div class="layout"><section class="panel arena"><div class="cardhead"><h2><i data-icon="grid"></i>对弈棋盘</h2><small>9 × 9</small></div>
 <div class="frame"><div class="letters" aria-hidden="true"></div><div class="numbers" aria-hidden="true"></div><div id="board" role="group" aria-label="对弈棋盘"></div></div>
 <div class="legend"><span><b class="dot green"></b>青菌方</span><span><b class="dot red"></b>赤菌方</span><span><b class="diamond"></b>营养点</span><span><b class="back-mark" aria-hidden="true">×</b>死子</span></div>
 </section><aside><section class="turn" id="turn"><canvas id="art" width="460" height="360" aria-hidden="true"></canvas><div class="turnbody"><div class="over"><b></b><span id="turnlabel">当前回合</span></div><h2 id="current">青菌方行动</h2><p id="prompt" aria-live="polite"></p></div></section>
-<section class="panel situation"><div class="cardhead"><h2><i data-icon="players"></i>对局状态</h2><small id="round"></small></div><div id="players"></div><div class="nutrient"><span><b class="diamond"></b>中央营养点</span><small id="claim"></small></div></section>
+<section class="panel situation"><div class="cardhead"><h2><i data-icon="players"></i>对局状态</h2><small id="round"></small></div><div id="players"></div><div class="nutrient"><span><b class="diamond"></b>中央营养点</span><small id="claim" aria-live="polite"></small></div></section>
 <section class="panel journal"><div class="cardhead"><h2><i data-icon="list"></i>行动记录</h2><small id="moves"></small></div><div id="log" aria-live="polite"></div></section>
 </aside></div></main>
 <dialog id="result" aria-labelledby="resultTitle" aria-describedby="resultReason">

@@ -8,6 +8,9 @@
 .result-head{padding:26px 16px 22px;background:var(--result-color);color:#fff9e6;border-bottom:3px solid #c4aa70}
 #resultPiece{width:66px;margin:0 auto 14px;padding:6px;border:1px solid #d7c893;border-radius:50%}
 #resultPiece .piece{width:100%}
+.match-settings{display:flex;align-items:center;flex-wrap:wrap;gap:6px 16px}
+.nutrient{gap:12px}.nutrient span{flex-shrink:0}.nutrient small{text-align:right;line-height:1.5}
+.entry-note{display:block;color:var(--muted);font-size:11px;margin-top:2px}
 #resultLabel{font-size:13px;letter-spacing:1px}
 #resultTitle{justify-content:center;font:700 clamp(30px,7vw,42px)/1.25 "Songti SC","SimSun",serif;margin:6px 0 0}
 .result-body{padding:20px}

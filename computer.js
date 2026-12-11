@@ -48,7 +48,9 @@ function createComputer(Game) {
         }
       }
       scores[owner] += bestCapture * (state.turn === owner ? 1 : .45);
-      if (!state.owner && !state.sealed) scores[owner] += 3 * (4 - distanceToCenter[owner]);
+      if (!state.sealed && (!state.owner || Game.nutrientAvailable(state))) {
+        scores[owner] += 3 * (4 - distanceToCenter[owner]);
+      }
       const goal = owner === 1 ? 0 : 72;
       let threats = 0;
       for (let pos = goal; pos < goal + 9; pos++) {
@@ -73,6 +75,7 @@ function createComputer(Game) {
       scores[owner] += 7 * Math.min(3, mobile[owner]);
       if (!mobile[owner]) scores[owner] -= 65;
       if (state.owner === owner) scores[owner] += 22;
+      if (state.secondOwner === owner) scores[owner] += 22;
       if (Game.nutrientAvailable(state) && support[owner][Game.center] &&
           attackers.some(source => Game.supported(attack, source, Game.center))) {
         scores[owner] += state.turn === owner ? 12 : 5;
@@ -84,10 +87,11 @@ function createComputer(Game) {
 
   function choose(state, budget = 1500) {
     const deadline = performance.now() + budget;
+    const lastNutrientStep = state.variant === 'double' ? Game.secondNutrientStep : Game.nutrientStep;
     const ranked = new Map();
     function candidates(position) {
       const key = String.fromCharCode(position.turn, position.owner, +position.sealed,
-        +position.deploying, Math.min(position.step, Game.nutrientStep),
+        +position.deploying, position.secondOwner ?? 3, Math.min(position.step, lastNutrientStep),
         ...position.cells.map((owner, index) => owner + 3 * position.flipped[index]));
       if (ranked.has(key)) return ranked.get(key);
       const list = [];
