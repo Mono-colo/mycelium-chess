@@ -24,21 +24,25 @@ document.querySelector('.letters').innerHTML = [...'ABCDEFGHI'].map(label=>'<spa
 document.querySelector('.numbers').innerHTML = [...'987654321'].map(label=>'<span>'+label+'</span>').join('');
 const piece = (side, flipped = false) => '<span class="piece '+(side === 2 ? 'red' : '')+(flipped ? ' flipped' : '')+'" aria-hidden="true"></span>';
 let state = Game.initial();
-let computerSide = 0, computerTimer = null;
+const selfPlayMode = 3;
+const playbackActions = {ready:'开始对弈', playing:'暂停对弈', paused:'继续对弈'};
+let matchMode = 0, playbackState = 'playing', computerTimer = null;
 let searchWorker = null, workerURL = null;
 function cancelComputer() {
   clearTimeout(computerTimer);
   if (searchWorker) searchWorker.terminate();
   searchWorker = null;
 }
-function computerTurn() { return !state.winner && state.turn === computerSide; }
+function isComputerSide(side) { return matchMode === selfPlayMode || matchMode === side; }
+function computerTurn() { return !state.winner && isComputerSide(state.turn); }
+function shouldComputerMove() { return computerTurn() && playbackState === 'playing' && !byId('modal').open; }
 function scheduleComputer() {
   cancelComputer();
-  if (!computerTurn() || byId('modal').open) return;
+  if (!shouldComputerMove()) return;
   computerTimer = setTimeout(() => {
     const position = state;
     function finish(move) {
-      if (state !== position || !computerTurn() || byId('modal').open || !move) return;
+      if (state !== position || !shouldComputerMove() || !move) return;
       const next = Game.play(state, move.source, move.dest);
       if (next) commitMove(move.source, move.dest, next);
     }
@@ -106,10 +110,12 @@ function nutrientEvent(before, after) {
   return '';
 }
 function render(feedback) {
-  const options = selected !== null || state.deploying ? Game.targets(state, selected) : [];
+  const watching = matchMode === selfPlayMode;
+  const options = !watching && (selected !== null || state.deploying) ? Game.targets(state, selected) : [];
   const last = history[history.length - 1];
   squares.forEach((square, index) => {
     const side = state.cells[index];
+    square.disabled = watching;
     square.className = ['cell',index % 2 ? 'alt' : '',index === selected ? 'chosen' : '',
       options.includes(index) ? 'legal' : '',last?.dest === index ? 'last' : ''].join(' ');
     const nutrient = index === Game.center && Game.nutrientAvailable(state);
@@ -121,17 +127,28 @@ function render(feedback) {
   });
   byId('turn').classList.toggle('redturn',state.turn===2);
   Ink.renderArt(state.turn);
-  byId('turnlabel').textContent = state.winner ? '对局结束' : computerSide ? (computerTurn() ? '电脑回合' : '你的回合') : '当前回合';
+  byId('turnlabel').textContent = state.winner ? '对局结束' : watching ? 'AI 对弈' :
+    matchMode ? (computerTurn() ? '电脑回合' : '你的回合') : '当前回合';
   byId('current').textContent = names[state.turn]+(state.winner?'获胜':state.deploying?'部署':'行动');
   const resultText = state.winReason === 'noMoves' ? names[3 - state.winner]+'无子可动，判负。' : '已抵达对方底线。';
   byId('prompt').textContent = feedback || (state.winner?resultText:state.deploying?'获得一枚奖励棋子，请选择部署位置。':selected!==null?'点击标记的空格完成移动。':'请选择一枚可移动的己方棋子。');
   byId('round').textContent = '第 '+(1+Math.floor((state.step-(state.winner?1:0))/2))+' 回合';
-  if (computerTurn()) byId('prompt').textContent = state.deploying ? '电脑正在部署奖励棋子…' : '电脑正在思考…';
-byId('players').innerHTML = [1,2].map(side => '<div class="player '+(state.turn===side?'active ':'')+(side===2?'rp':'')+'"><div>'+piece(side)+'<b>'+names[side]+'</b>'+(computerSide ? '<span class="controller">'+(side===computerSide?'电脑':'你')+'</span>' : '')+'</div><span class="count">'+state.cells.filter(value=>value===side).length+'<small>枚</small></span></div>').join('');
+  if (playbackState === 'ready') {
+    byId('current').textContent = '青菌方先行';
+    byId('prompt').textContent = '选好营养点规则后，点击「开始对弈」。';
+  } else if (computerTurn()) {
+    byId('prompt').textContent = playbackState === 'paused' ? '对弈已暂停。' : state.deploying ? '电脑正在部署奖励棋子…' : '电脑正在思考…';
+  }
+  byId('players').innerHTML = [1,2].map(side => '<div class="player '+(state.turn===side?'active ':'')+(side===2?'rp':'')+'"><div>'+piece(side)+'<b>'+names[side]+'</b>'+(matchMode ? '<span class="controller">'+(isComputerSide(side)?'电脑':'你')+'</span>' : '')+'</div><span class="count">'+state.cells.filter(value=>value===side).length+'<small>枚</small></span></div>').join('');
   byId('claim').textContent = nutrientStatus();
   byId('moves').textContent = history.length+' 条';
   byId('log').innerHTML = history.length ? history.map((entry,index) => '<div class="entry"><time>'+String(index+1).padStart(2,'0')+'</time><b class="dot '+(entry.before.turn===2?'red':'')+'"></b><span>'+names[entry.before.turn]+(entry.source===null?'部署':'移动')+(entry.converted?' · 同化 '+entry.converted+' 枚':'')+(entry.nutrientNote?'<small class="entry-note">'+entry.nutrientNote+'</small>':'')+'</span><strong>'+(entry.source===null?'＋':coord(entry.source)+' → ')+coord(entry.dest)+'</strong></div>').reverse().join('') : '<div class="empty"><i>'+icon('sprout')+'</i>等待第一步落子</div>';
-  byId('undo').disabled = !history.some(entry => entry.before.turn !== computerSide);
+  byId('undo').hidden = watching;
+  byId('undo').disabled = watching || !history.some(entry => !isComputerSide(entry.before.turn));
+  const playback = byId('playback');
+  playback.hidden = !watching;
+  playback.disabled = Boolean(state.winner);
+  playback.textContent = playbackActions[playbackState];
 }
 function tone() {
   if (!sound) return;
@@ -177,8 +194,8 @@ function commitMove(source, dest, next) {
     byId('result').classList.toggle('red-result', state.winner === 2);
     byId('resultPiece').innerHTML = piece(state.winner);
     byId('resultLabel').textContent = '对局结束 · ' + byId('round').textContent;
-    byId('resultTitle').textContent = computerSide
-      ? (computerSide === state.winner ? '电脑获胜' : '你赢了')
+    byId('resultTitle').textContent = matchMode && matchMode !== selfPlayMode
+      ? (isComputerSide(state.winner) ? '电脑获胜' : '你赢了')
       : winner + '获胜';
     byId('resultReason').textContent = state.winReason === 'noMoves'
       ? names[3 - state.winner] + '已无合法走法，' + winner + '获胜。'
@@ -191,12 +208,16 @@ function commitMove(source, dest, next) {
 byId('review').onclick = () => byId('result').close();
 byId('rematch').onclick = () => {
   byId('result').close();
-  newGame(computerSide);
+  newGame(matchMode, state.variant, 'playing');
+};
+byId('playback').onclick = () => {
+  playbackState = playbackState === 'playing' ? 'paused' : 'playing';
+  render(); scheduleComputer();
 };
 byId('undo').onclick = () => {
   while (history.length) {
     state = history.pop().before;
-    if (state.turn !== computerSide) break;
+    if (!isComputerSide(state.turn)) break;
   }
   selected = null; render(); scheduleComputer();
 };
@@ -213,25 +234,27 @@ function dialog(title,html,action,onConfirm) {
   byId('modal').showModal();
 }
 byId('cancel').onclick = () => byId('modal').close();
-function newGame(side, variant = state.variant) {
-  computerSide = side;
-  byId('mode').value = String(side);
+function newGame(mode, variant = state.variant, selfPlayStart = 'ready') {
+  matchMode = mode;
+  playbackState = mode === selfPlayMode ? selfPlayStart : 'playing';
+  byId('mode').value = String(mode);
   byId('variant').value = variant;
   state = Game.initial(variant); history = []; selected = null;
   render(); scheduleComputer();
 }
 function changeSettings() {
-  const side = Number(byId('mode').value);
+  const mode = Number(byId('mode').value);
   const variant = byId('variant').value;
-  if (!history.length || state.winner) { newGame(side, variant); return; }
-  byId('mode').value = String(computerSide);
+  const beforeStart = matchMode === selfPlayMode ? playbackState === 'ready' : !history.length;
+  if (beforeStart || state.winner) { newGame(mode, variant); return; }
+  byId('mode').value = String(matchMode);
   byId('variant').value = state.variant;
-  dialog('切换对局设置？','<p>切换后将开始新棋局。</p>','开始新局',()=>newGame(side, variant));
+  dialog('切换对局设置？','<p>切换后将清空当前棋局和行动记录。</p>','确认切换',()=>newGame(mode, variant));
 }
 byId('mode').onchange = changeSettings;
 byId('variant').onchange = changeSettings;
 byId('modal').addEventListener('close', scheduleComputer);
-byId('restart').onclick = () => dialog('重新开始对弈？','<p>当前棋局和行动记录将清空，青菌方重新先行。</p>','重新开始',()=>newGame(computerSide));
+byId('restart').onclick = () => dialog('重新开始对弈？','<p>当前棋局和行动记录将清空，青菌方重新先行。</p>','重新开始',()=>newGame(matchMode));
 byId('rules').onclick = () => {
   const double = state.variant === 'double';
   const isolation = '<p><b>孤子翻面</b>　每次落子后，双方八邻格内没有同色棋子的活子同时翻面。'

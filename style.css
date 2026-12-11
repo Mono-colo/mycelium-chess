@@ -14,6 +14,7 @@
 .seed{background-color:#fff0bc;border-color:#906522}
 .seed:after{color:#765321}
 .match-settings{display:flex;align-items:center;flex-wrap:wrap;gap:6px 16px}
+.tools button[hidden]{display:none}
 .nutrient{gap:12px}.nutrient span{flex-shrink:0}.nutrient small{text-align:right;line-height:1.5}
 .entry-note{display:block;color:var(--muted);font-size:11px;margin-top:2px}
 #resultLabel{font-size:13px;letter-spacing:1px}
