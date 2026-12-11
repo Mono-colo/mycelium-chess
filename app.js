@@ -72,6 +72,9 @@ function scheduleComputer() {
 let history = [], selected = null, sound = false, audio = null;
 const squares = Array.from({length:81}, (_,index) => {
   const square = document.createElement('button');
+  if (Game.nutrientArea.includes(index)) {
+    square.dataset.nutrientZone = index === Game.center ? 'center' : 'ring';
+  }
   square.onclick = () => clickSquare(index);
   byId('board').append(square);
   return square;
@@ -110,8 +113,10 @@ function render(feedback) {
     square.className = ['cell',index % 2 ? 'alt' : '',index === selected ? 'chosen' : '',
       options.includes(index) ? 'legal' : '',last?.dest === index ? 'last' : ''].join(' ');
     const nutrient = index === Game.center && Game.nutrientAvailable(state);
+    const zone = square.dataset.nutrientZone;
+    const zoneLabel = zone === 'center' ? ' 营养区中心' : zone ? ' 营养区' : '';
     square.innerHTML = side ? piece(side,state.flipped[index]) : nutrient ? '<span class="seed"></span>' : '';
-    square.setAttribute('aria-label',coord(index)+' '+(names[side] || '空格')+(state.flipped[index]?' 死子':'')+(nutrient?' 营养点':'')+(options.includes(index)?' 可落子':''));
+    square.setAttribute('aria-label',coord(index)+' '+(names[side] || '空格')+(state.flipped[index]?' 死子':'')+zoneLabel+(nutrient?' 营养点可领取':'')+(options.includes(index)?' 可落子':''));
     square.setAttribute('aria-pressed',String(index===selected));
   });
   byId('turn').classList.toggle('redturn',state.turn===2);

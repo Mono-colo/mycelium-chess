@@ -8,6 +8,11 @@
 .result-head{padding:26px 16px 22px;background:var(--result-color);color:#fff9e6;border-bottom:3px solid #c4aa70}
 #resultPiece{width:66px;margin:0 auto 14px;padding:6px;border:1px solid #d7c893;border-radius:50%}
 #resultPiece .piece{width:100%}
+.cell[data-nutrient-zone]:where(:not(.chosen)){background-color:#f1cb82}
+.cell[data-nutrient-zone="center"]:where(:not(.chosen)){background-color:#dfaa53}
+.cell[data-nutrient-zone]:where(:hover:not(.chosen)){background-image:linear-gradient(#fff3,#fff3)}
+.seed{background-color:#fff0bc;border-color:#906522}
+.seed:after{color:#765321}
 .match-settings{display:flex;align-items:center;flex-wrap:wrap;gap:6px 16px}
 .nutrient{gap:12px}.nutrient span{flex-shrink:0}.nutrient small{text-align:right;line-height:1.5}
 .entry-note{display:block;color:var(--muted);font-size:11px;margin-top:2px}
