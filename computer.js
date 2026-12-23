@@ -1,8 +1,7 @@
 'use strict';
 function createComputer(Game) {
   const winScore = 10000;
-  function evaluate(state, side) {
-    if (state.winner) return state.winner === side ? winScore : -winScore;
+  function scorePosition(state, side, projected = false) {
     const scores = [0, 0, 0], mobile = [0, 0, 0], front = [0, 0, 0];
     const support = [null, new Uint8Array(81), new Uint8Array(81)];
     const canMove = new Uint8Array(81);
@@ -26,7 +25,7 @@ function createComputer(Game) {
         canMove[pos] = 1;
         sources[owner].push(pos);
       }
-      if (beforeNutrient && !state.flipped[pos] && Game.nutrientArea.includes(pos)) {
+      if (beforeNutrient && state.variant !== 'double' && !state.flipped[pos] && Game.nutrientArea.includes(pos)) {
         const exposure = canMove[pos] ? 2 : 1;
         scores[owner] -= exposure * state.step / 2;
       }
@@ -48,7 +47,7 @@ function createComputer(Game) {
         }
       }
       scores[owner] += bestCapture * (state.turn === owner ? 1 : .45);
-      if (!state.sealed && (!state.owner || Game.nutrientAvailable(state))) {
+      if (beforeNutrient || Game.nutrientAvailable(state)) {
         scores[owner] += 3 * (4 - distanceToCenter[owner]);
       }
       const goal = owner === 1 ? 0 : 72;
@@ -80,9 +79,23 @@ function createComputer(Game) {
           attackers.some(source => Game.supported(attack, source, Game.center))) {
         scores[owner] += state.turn === owner ? 12 : 5;
       }
-      if (threats && state.turn === owner) return owner === side ? winScore - 100 : 100 - winScore;
+      if (!projected && threats && state.turn === owner) return owner === side ? winScore - 100 : 100 - winScore;
     }
     return scores[side] - scores[3 - side];
+  }
+
+  function evaluate(state, side) {
+    if (state.winner) return state.winner === side ? winScore : -winScore;
+    const current = scorePosition(state, side);
+    if (state.variant !== 'double' || Math.abs(current) >= winScore - 100) return current;
+    const dropStep = Game.nextNutrientStep(state);
+    if (dropStep === null) return current;
+    const remaining = dropStep - state.step;
+    if (remaining > 5) return current;
+    const preview = Game.previewNutrient(state, dropStep);
+    const afterDrop = scorePosition(preview, side, true);
+    const weight = (6 - remaining) / 8;
+    return current + (afterDrop - current) * weight;
   }
 
   function choose(state, budget = 1500) {
@@ -90,8 +103,8 @@ function createComputer(Game) {
     const lastNutrientStep = state.variant === 'double' ? Game.secondNutrientStep : Game.nutrientStep;
     const ranked = new Map();
     function candidates(position) {
-      const key = String.fromCharCode(position.turn, position.owner, +position.sealed,
-        +position.deploying, position.secondOwner ?? 3, Math.min(position.step, lastNutrientStep),
+      const key = String.fromCharCode(position.turn, position.owner, +position.sealed, +position.firstBlocked,
+        +position.secondBlocked, +position.deploying, position.secondOwner ?? 3, Math.min(position.step, lastNutrientStep),
         ...position.cells.map((owner, index) => owner + 3 * position.flipped[index]));
       if (ranked.has(key)) return ranked.get(key);
       const list = [];
@@ -110,6 +123,10 @@ function createComputer(Game) {
       list.sort((left, right) => right.score - left.score);
       const limit = position === state ? 12 : 6;
       const best = list.slice(0, Math.ceil(limit / 2));
+      if (position.variant === 'double' && (Game.nutrientAvailable(position) || Game.nextNutrientStep(position) !== null)) {
+        const centerMove = list.find(move => move.dest === Game.center || move.source === Game.center);
+        if (centerMove && !best.includes(centerMove)) best.push(centerMove);
+      }
       const breakout = list.find(move => move.next.changed.length &&
         Game.occupiedSides(position.cells, move.dest, 3 - position.turn) >= 3);
       if (breakout && !best.includes(breakout)) best.push(breakout);

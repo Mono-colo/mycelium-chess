@@ -7,7 +7,7 @@ function createGame() {
       if (column !== 4) { cells[column] = 2; cells[72 + column] = 1; }
     }
     return {cells, flipped: Array(81).fill(false), variant, turn: 1, owner: 0, secondOwner: null,
-      sealed: false, deploying: false, winner: 0, step: 0};
+      sealed: false, firstBlocked: false, secondBlocked: false, deploying: false, winner: 0, step: 0};
   }
   function neighbors(index) {
     const result = [];
@@ -37,8 +37,17 @@ function createGame() {
   }
   const nutrientArea = [center, ...adjacent[center]];
   function nutrientAvailable(state) {
-    return state.step >= nutrientStep && !state.sealed &&
-      (!state.owner || (state.variant === 'double' && state.secondOwner === 0));
+    if (state.step < nutrientStep || state.sealed || state.secondBlocked) return false;
+    if (state.secondOwner !== null) return state.secondOwner === 0;
+    return !state.owner && !state.firstBlocked;
+  }
+  function nextNutrientStep(state) {
+    if (state.winner) return null;
+    if (state.step < nutrientStep) return nutrientStep;
+    if (state.variant === 'double' && state.step < secondNutrientStep && (state.owner || state.firstBlocked)) {
+      return secondNutrientStep;
+    }
+    return null;
   }
   function movable(state, index) {
     return !state.winner && !state.deploying && state.cells[index] === state.turn && !state.flipped[index] &&
@@ -84,9 +93,18 @@ function createGame() {
       }
     }
     if (pulse.removed) flipIsolated(state);
-    if (state.step === nutrientStep) state.sealed = Boolean(state.cells[center]);
+    const blocked = Boolean(state.cells[center]);
+    if (!clearDead) state.sealed = blocked;
+    else if (state.step === nutrientStep) state.firstBlocked = blocked;
+    else if (blocked) state.secondBlocked = true;
     else state.secondOwner = 0;
     state.pulse = pulse;
+  }
+  function previewNutrient(state, step) {
+    const preview = {...state, cells:state.cells.slice(), flipped:state.flipped.slice(), step,
+      turn:(step - state.step) % 2 ? 3 - state.turn : state.turn, deploying:false};
+    releaseNutrient(preview);
+    return preview;
   }
   function play(state, source, dest) {
     if (state.winner || !Number.isInteger(dest) || !supported(state, source, dest) ||
@@ -96,17 +114,15 @@ function createGame() {
     next.deploying = false;
     if ((state.turn === 1 && dest < 9) || (state.turn === 2 && dest >= 72)) next.winner = state.turn;
     if (dest === center && nutrientAvailable(state)) {
-      if (state.owner) next.secondOwner = state.turn;
+      if (state.secondOwner === 0) next.secondOwner = state.turn;
       else next.owner = state.turn;
       next.deploying = true;
     }
     if (next.deploying) return next;
+    const dropStep = nextNutrientStep(next);
     next.step++;
     if (next.winner) return next;
-    if (next.step === nutrientStep || (next.variant === 'double' && next.step === secondNutrientStep &&
-        next.owner && !next.sealed && !next.cells[center])) {
-      releaseNutrient(next);
-    }
+    if (next.step === dropStep) releaseNutrient(next);
     next.turn = 3 - state.turn;
     const canAct = next.cells.some((side, origin) => side === next.turn && movable(next, origin) &&
       next.cells.some((cell, target) => !cell && supported(next, origin, target)));
@@ -118,6 +134,6 @@ function createGame() {
     return next;
   }
   return {initial, adjacent, orthogonal, occupiedSides, surroundedAfterMove, supported, center, nutrientArea,
-    nutrientStep, secondNutrientStep, nutrientAvailable, movable, targets, play};
+    nutrientStep, secondNutrientStep, nutrientAvailable, nextNutrientStep, previewNutrient, movable, targets, play};
 }
 const Game = createGame();

@@ -86,15 +86,16 @@ const squares = Array.from({length:81}, (_,index) => {
   return square;
 });
 function nutrientStatus(copy) {
-  if (state.sealed) return copy.sealed;
+  if (state.sealed) return copy.firstBlocked;
   const untilFirst = Game.nutrientStep - state.step;
   if (state.winner && (untilFirst > 0 || (untilFirst === 0 && !state.pulse))) return copy.endedBeforeDrop;
   if (untilFirst > 0) return copy.dropTiming(untilFirst / 2);
   const owner = sideName(state.owner, copy);
   if (state.variant !== 'double') return state.owner ? copy.claimed(owner) : copy.available;
-  const first = state.owner ? copy.firstClaimed(owner) : copy.firstAvailable;
+  const first = state.firstBlocked ? copy.firstBlocked : state.owner ? copy.firstClaimed(owner) : copy.firstAvailable;
   if (state.secondOwner === 0) return first+' · '+copy.secondAvailable;
   if (state.secondOwner) return first+' · '+copy.secondClaimed(sideName(state.secondOwner, copy));
+  if (state.secondBlocked) return first+' · '+copy.secondBlocked;
   if (state.step >= Game.secondNutrientStep) return first+' · '+copy.noRefill;
   const untilRefill = Game.secondNutrientStep - state.step;
   return state.winner ? first : first+' · '+copy.refillTiming(untilRefill / 2);
@@ -128,13 +129,13 @@ function nutrientEvent(before, after) {
     const notes = [after.step === Game.nutrientStep ? text.firstDrop : text.secondDrop];
     if (after.pulse.killed) notes.push(text.flipCount(after.pulse.killed));
     if (after.pulse.removed) notes.push(text.clearCount(after.pulse.removed));
-    if (after.sealed) notes.push(text.centerSealed);
+    if (after.cells[Game.center]) notes.push(text.dropBlocked);
     return notes.join(' · ');
   }
-  if (after.deploying) return before.owner ? text.tookSecond : text.tookFirst;
-  if (after.variant === 'double' && !after.sealed && !after.winner &&
+  if (after.deploying) return before.secondOwner === 0 ? text.tookSecond : text.tookFirst;
+  if (after.variant === 'double' && !after.winner &&
       after.step === Game.secondNutrientStep && before.step < after.step) {
-    return after.owner ? text.skippedOccupied : text.skippedUnclaimed;
+    return text.skippedUnclaimed;
   }
   return '';
 }

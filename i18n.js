@@ -30,14 +30,15 @@ const translations = {
     noMovesResult: (loser, winner) => `${loser}已无合法走法，${winner}获胜。`,
     rankResult: (winner, square) => `${winner}落子 ${square}，率先抵达对方底线。`,
     emptyLog: '等待第一步落子', moved: side => `${side}移动`, deployed: side => `${side}部署`, converted: count => `同化 ${count} 枚`,
-    sealed: 'E5 已永久封闭', endedBeforeDrop: '首投前终局',
+    endedBeforeDrop: '首投前终局',
     dropTiming: rounds => rounds === 0.5 ? '本手结束后首投' : `距首投还有 ${rounds} 回合`,
     available: '待争夺', claimed: side => `${side}已领取`, firstAvailable: '首枚待争夺', firstClaimed: side => `首枚归${side}`,
     secondAvailable: '第二枚待争夺', secondClaimed: side => `第二枚归${side}`, noRefill: '本局未补投',
     refillTiming: rounds => rounds === 0.5 ? '本手结束后判定补投' : `距补投判定还有 ${rounds} 回合`,
     firstDrop: 'E5 首投', secondDrop: 'E5 补投', flipCount: count => `翻面 ${count} 枚`, clearCount: count => `清除 ${count} 枚`,
-    centerSealed: '中心封闭', tookFirst: '领取首枚营养点', tookSecond: '领取第二枚营养点',
-    skippedOccupied: 'E5 有子，跳过补投', skippedUnclaimed: '首枚尚在，跳过补投',
+    tookFirst: '领取首枚营养点', tookSecond: '领取第二枚营养点',
+    firstBlocked: '首投受阻', secondBlocked: '补投受阻', dropBlocked: 'E5 有死子，本次无法领取',
+    skippedUnclaimed: '首枚尚在，跳过补投',
     restartDialog: {title: '重新开始对弈？', body: '当前棋局和行动记录将清空，青菌方重新先行。', action: '重新开始'},
     settingsDialog: {title: '切换对局设置？', body: '切换后将清空当前棋局和行动记录。', action: '确认切换'},
     rulebook: {
@@ -45,8 +46,12 @@ const translations = {
       move: ['移动', '选取八邻格内至少有两枚己子的棋子，移至任意空格。移开后，落点的八邻格内须仍有至少一枚其他己子。'],
       convert: ['三气同化', '移动或部署后，逐枚检查落点上下左右的敌子。某枚敌子自身的四邻格中有至少三格被己子占据，就只同化这一枚。若多枚同时满足，则同时变色。移动和部署都先试算同化：若落子自身仍被至少三面敌子包围，该步无效；若反包围后敌子只占两面或更少，则可落子。抵达底线也须通过这一判定。边线不计数，死子参与计数且变色后仍保持翻面。'],
       isolation: double => ['孤子翻面', '每次落子后，双方八邻格内没有同色棋子的活子同时翻面。' + (double ? '死子在被清除前仍占格。' : '死子永久占格。') + '死子仍算作己子，可支持选子、落点和部署。'],
-      drop: double => ['营养点', '第五回合青菌方走完后首投。' + (double ? '每次实际投放时，E5 及周围八格内的活子翻面留在原格，原有的死子清除。失去最后一枚邻接己子的活子也会翻面。' : '投放时，E5 及周围八格内的双方棋子全部翻面，原有的死子保留。') + '首投结算后，若 E5 仍有棋子，营养点永久封闭。若 E5 为空，率先抵达的一方获得一枚奖励棋子，按落子规则部署后轮到对方。'],
-      refill: ['第二次投放', '第十回合赤菌方完成行动（含奖励部署）后，若首枚已领取且 E5 为空，就在 E5 补投一次。双方都可以领取，包括拿过首枚的一方。条件未满足则跳过，本局不再补投。'],
+      drop: double => ['营养点',
+        '第五回合青菌方走完后首投。投放时，以 E5 为中心的 3×3 区域内，双方活子原地翻面，' +
+        (double ? '原有的死子被清除。失去最后一枚邻接己子的活子也会翻面。' : '原有的死子留在原格。') +
+        '结算后，若 E5 有死子，则本次投放受阻，双方都无法领取。若 E5 为空，率先抵达的一方获得一枚奖励棋子，按落子规则部署后轮到对方。' +
+        (double ? '' : '本局只投放一次。')],
+      refill: ['第二次投放', '第十回合赤菌方完成行动（含奖励部署）后，若首枚已领取或首投受阻，按相同规则补投一次。首投时留在 E5 的死子会被清除，双方都可以争夺第二枚。若首枚仍待领取，则跳过补投。'],
       win: ['获胜', '率先将己方棋子移至或部署至对方底线，即获胜。轮到一方行动时，若没有任何合法走法，该方自动判负。']
     }
   },
@@ -79,14 +84,15 @@ const translations = {
     noMovesResult: (loser, winner) => `${loser} has no legal moves. ${winner} wins.`,
     rankResult: (winner, square) => `${winner} reached the opposing back rank first by playing on ${square}.`,
     emptyLog: 'Waiting for the first move', moved: side => `${side} moved`, deployed: side => `${side} deployed`, converted: count => `Converted ${count}`,
-    sealed: 'E5 permanently sealed', endedBeforeDrop: 'Match ended before the first drop',
+    endedBeforeDrop: 'Match ended before the first drop',
     dropTiming: rounds => rounds === 0.5 ? 'First drop after this turn' : `First drop in ${rounds} ${rounds === 1 ? 'round' : 'rounds'}`,
     available: 'Available', claimed: side => `Claimed by ${side}`, firstAvailable: 'First nutrient available', firstClaimed: side => `${side} claimed the first`,
     secondAvailable: 'Second nutrient available', secondClaimed: side => `${side} claimed the second`, noRefill: 'Second drop skipped',
     refillTiming: rounds => rounds === 0.5 ? 'Second drop check after this turn' : `Second drop check in ${rounds} ${rounds === 1 ? 'round' : 'rounds'}`,
     firstDrop: 'First drop at E5', secondDrop: 'Second drop at E5', flipCount: count => `Flipped ${count}`, clearCount: count => `Cleared ${count}`,
-    centerSealed: 'Center sealed', tookFirst: 'Claimed the first nutrient', tookSecond: 'Claimed the second nutrient',
-    skippedOccupied: 'Second drop skipped because E5 is occupied', skippedUnclaimed: 'Second drop skipped because the first nutrient is still available',
+    tookFirst: 'Claimed the first nutrient', tookSecond: 'Claimed the second nutrient',
+    firstBlocked: 'First drop blocked', secondBlocked: 'Second drop blocked', dropBlocked: 'A flipped piece on E5 blocks this drop',
+    skippedUnclaimed: 'Second drop skipped because the first nutrient is still available',
     restartDialog: {title: 'Restart this match?', body: 'The board and move history will be cleared. Green will go first again.', action: 'Restart'},
     settingsDialog: {title: 'Change match settings?', body: 'Changing the settings will clear the current board and move history.', action: 'Change settings'},
     rulebook: {
@@ -94,8 +100,12 @@ const translations = {
       move: ['Moving', 'Choose a piece with at least two friendly neighbors in the eight squares around it. Move it to any empty square that will still have a friendly neighbor after the piece leaves its original square.'],
       convert: ['Three-sided conversion', 'After a move or deployment, check each enemy piece directly above, below, left or right of the destination. An enemy piece with friendly pieces on at least three of its four sides changes to your color. All qualifying pieces change color at once. After conversion, the piece you placed must have fewer than three enemy neighbors in those four directions, even on the opposing back rank. Board edges do not count. Flipped pieces count and stay flipped if they change color.'],
       isolation: double => ['Flipping isolated pieces', 'After each placement, every live piece on either side with no friendly neighbor in the surrounding eight squares flips over. ' + (double ? 'A flipped piece occupies its square until cleared. ' : 'A flipped piece occupies its square permanently. ') + 'It still counts as a friendly neighbor when selecting a piece, moving or deploying.'],
-      drop: double => ['Nutrient drop', 'The first drop happens after Green’s turn in round 5. ' + (double ? 'At each drop, live pieces on E5 and its eight surrounding squares flip in place. Previously flipped pieces in that area are cleared. A live piece that loses its last friendly neighbor also flips. ' : 'All live pieces on E5 and its eight surrounding squares flip. Previously flipped pieces stay in place. ') + 'If E5 is still occupied after the first drop, the nutrient is sealed for the rest of the match. If E5 is empty, the first side to reach it earns a bonus piece. Deploy it using the usual placement rules before the opponent takes their turn.'],
-      refill: ['Second drop', 'After Red finishes its turn in round 10, including any bonus deployment, a second nutrient drops if the first was claimed and E5 is empty. Either side can claim it, including the side that took the first. If either condition is unmet, the second drop is skipped for this match.'],
+      drop: double => ['Nutrient drop',
+        'The first drop happens after Green’s turn in round 5. At each drop, all live pieces in the 3×3 area centered on E5 flip in place. ' +
+        (double ? 'Previously flipped pieces in that area are cleared. A live piece that loses its last friendly neighbor also flips. ' : 'Previously flipped pieces stay in place. ') +
+        'If a flipped piece occupies E5 after the drop, it blocks that drop and neither side can claim the nutrient. If E5 is empty, the first side to reach it earns a bonus piece. Deploy it using the usual placement rules before the opponent takes their turn.' +
+        (double ? '' : ' There is only one drop per match.')],
+      refill: ['Second drop', 'After Red finishes its turn in round 10, including any bonus deployment, a second drop follows the same rules if the first nutrient was claimed or blocked. The drop clears any flipped piece left on E5 by the first drop. Either side can claim the second nutrient. If the first nutrient is still available, the second drop is skipped.'],
       win: ['Winning', 'Win by moving or deploying a piece onto the opposing back rank. A side that starts its turn with no legal move loses.']
     }
   }
