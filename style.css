@@ -17,6 +17,16 @@
 .tools button[hidden]{display:none}
 .nutrient{gap:12px}.nutrient span{flex-shrink:0}.nutrient small{text-align:right;line-height:1.5}
 .entry-note{display:block;color:var(--muted);font-size:11px;margin-top:2px}
+html:lang(en) .brand span,html:lang(en) .kicker{display:none}
+nav button,.tools button,.legend>span{white-space:nowrap}
+#language{border:1px solid #81977f;border-radius:6px;padding:5px 8px}
+.heading,.legend{flex-wrap:wrap;row-gap:10px}
+@media(max-width:540px){
+  .bar{height:auto;min-height:55px;gap:6px;flex-wrap:wrap;padding:6px 0}
+  .brand{gap:6px}html:lang(en) .brand strong{font-size:18px;letter-spacing:0}
+  nav{gap:8px}#sound span,nav>b,#language i{display:none}
+  #sound{min-width:26px;justify-content:center}.legend{column-gap:14px}
+}
 #resultLabel{font-size:13px;letter-spacing:1px}
 #resultTitle{justify-content:center;font:700 clamp(30px,7vw,42px)/1.25 "Songti SC","SimSun",serif;margin:6px 0 0}
 .result-body{padding:20px}

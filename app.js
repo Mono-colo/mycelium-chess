@@ -1,11 +1,13 @@
 'use strict';
 const byId = id => document.getElementById(id);
-const names = ['', '青菌方', '赤菌方'];
+let text = translations['zh-CN'];
+const sideName = side => side === 1 ? text.green : text.red;
 const coord = index => String.fromCharCode(65 + index % 9) + (9 - Math.floor(index / 9));
 const icons = {
   sound:'M4 10h4l5-4v16l-5-4H4z M17 10l5 7m0-7-5 7',
   volume:'M4 10h4l5-4v16l-5-4H4z M17 9q5 5 0 10m3-13q8 8 0 16',
   book:'M3 5q5-2 9 1 4-3 9-1v15q-5-2-9 1-4-3-9-1z M12 6v15',
+  globe:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z M3 12h18 M12 3c5 5 5 13 0 18-5-5-5-13 0-18z',
   grid:'M3 3h18v18H3z M9 3v18m6-18v18M3 9h18M3 15h18',
   undo:'M9 4 3 10l6 5M4 10h10q7 0 6 9',
   reset:'M4 4v6h6M5 9a8 8 0 1 1 0 7',
@@ -25,7 +27,6 @@ document.querySelector('.numbers').innerHTML = [...'987654321'].map(label=>'<spa
 const piece = (side, flipped = false) => '<span class="piece '+(side === 2 ? 'red' : '')+(flipped ? ' flipped' : '')+'" aria-hidden="true"></span>';
 let state = Game.initial();
 const selfPlayMode = 3;
-const playbackActions = {ready:'开始对弈', playing:'暂停对弈', paused:'继续对弈'};
 let matchMode = 0, playbackState = 'playing', computerTimer = null;
 let searchWorker = null, workerURL = null;
 function cancelComputer() {
@@ -74,6 +75,7 @@ function scheduleComputer() {
   }, 280);
 }
 let history = [], selected = null, sound = false, audio = null;
+let feedbackKey = null;
 const squares = Array.from({length:81}, (_,index) => {
   const square = document.createElement('button');
   if (Game.nutrientArea.includes(index)) {
@@ -84,32 +86,41 @@ const squares = Array.from({length:81}, (_,index) => {
   return square;
 });
 function nutrientStatus() {
-  if (state.sealed) return 'E5 已永久封闭';
-  if (state.step < Game.nutrientStep) return state.winner ? '首投前终局' : '第 5 回合青菌走完后出现';
-  if (state.variant !== 'double') return state.owner ? names[state.owner]+'已领取' : '待争夺';
-  const first = state.owner ? '首枚归'+names[state.owner] : '首枚待争夺';
-  if (state.secondOwner === 0) return first+' · 第二枚待争夺';
-  if (state.secondOwner) return first+' · 第二枚归'+names[state.secondOwner];
-  if (state.step >= Game.secondNutrientStep) return first+' · 本局未补投';
-  return state.winner ? first : first+' · 第 10 回合末可补投';
+  if (state.sealed) return text.sealed;
+  if (state.step < Game.nutrientStep) return state.winner ? text.endedBeforeDrop : text.dropTiming;
+  if (state.variant !== 'double') return state.owner ? text.claimed(sideName(state.owner)) : text.available;
+  const first = state.owner ? text.firstClaimed(sideName(state.owner)) : text.firstAvailable;
+  if (state.secondOwner === 0) return first+' · '+text.secondAvailable;
+  if (state.secondOwner) return first+' · '+text.secondClaimed(sideName(state.secondOwner));
+  if (state.step >= Game.secondNutrientStep) return first+' · '+text.noRefill;
+  return state.winner ? first : first+' · '+text.refillTiming;
 }
 function nutrientEvent(before, after) {
   if (after.pulse) {
-    const event = after.step === Game.nutrientStep ? 'E5 首投' : 'E5 补投';
-    const notes = [event];
-    if (after.pulse.killed) notes.push('翻面 '+after.pulse.killed+' 枚');
-    if (after.pulse.removed) notes.push('清除 '+after.pulse.removed+' 枚');
-    if (after.sealed) notes.push('中心封闭');
+    const notes = [after.step === Game.nutrientStep ? text.firstDrop : text.secondDrop];
+    if (after.pulse.killed) notes.push(text.flipCount(after.pulse.killed));
+    if (after.pulse.removed) notes.push(text.clearCount(after.pulse.removed));
+    if (after.sealed) notes.push(text.centerSealed);
     return notes.join(' · ');
   }
-  if (after.deploying) return before.owner ? '领取第二枚营养点' : '领取首枚营养点';
+  if (after.deploying) return before.owner ? text.tookSecond : text.tookFirst;
   if (after.variant === 'double' && !after.sealed && !after.winner &&
       after.step === Game.secondNutrientStep && before.step < after.step) {
-    return after.owner ? 'E5 有子，跳过补投' : '首枚尚在，跳过补投';
+    return after.owner ? text.skippedOccupied : text.skippedUnclaimed;
   }
   return '';
 }
-function render(feedback) {
+function renderEntry(entry, index) {
+  const {before, after, source, dest} = entry;
+  const side = sideName(before.turn);
+  const action = source === null ? text.deployed(side) : text.moved(side);
+  const converted = after.changed.length ? ' · '+text.converted(after.changed.length) : '';
+  const note = nutrientEvent(before, after);
+  const path = (source === null ? '＋' : coord(source)+' → ')+coord(dest);
+  return '<div class="entry"><time>'+String(index+1).padStart(2,'0')+'</time><b class="dot '+(before.turn===2?'red':'')+'"></b><span>'+action+converted+(note?'<small class="entry-note">'+note+'</small>':'')+'</span><strong>'+path+'</strong></div>';
+}
+function render(feedback = null) {
+  feedbackKey = feedback;
   const watching = matchMode === selfPlayMode;
   const options = !watching && (selected !== null || state.deploying) ? Game.targets(state, selected) : [];
   const last = history[history.length - 1];
@@ -120,35 +131,45 @@ function render(feedback) {
       options.includes(index) ? 'legal' : '',last?.dest === index ? 'last' : ''].join(' ');
     const nutrient = index === Game.center && Game.nutrientAvailable(state);
     const zone = square.dataset.nutrientZone;
-    const zoneLabel = zone === 'center' ? ' 营养区中心' : zone ? ' 营养区' : '';
+    const labels = [coord(index), side ? sideName(side) : text.emptySquare];
+    if (state.flipped[index]) labels.push(text.flipped);
+    if (zone) labels.push(zone === 'center' ? text.zoneCenter : text.zoneRing);
+    if (nutrient) labels.push(text.availableHere);
+    if (options.includes(index)) labels.push(text.legalTarget);
     square.innerHTML = side ? piece(side,state.flipped[index]) : nutrient ? '<span class="seed"></span>' : '';
-    square.setAttribute('aria-label',coord(index)+' '+(names[side] || '空格')+(state.flipped[index]?' 死子':'')+zoneLabel+(nutrient?' 营养点可领取':'')+(options.includes(index)?' 可落子':''));
+    square.setAttribute('aria-label',labels.join(' '));
     square.setAttribute('aria-pressed',String(index===selected));
   });
   byId('turn').classList.toggle('redturn',state.turn===2);
   Ink.renderArt(state.turn);
-  byId('turnlabel').textContent = state.winner ? '对局结束' : watching ? 'AI 对弈' :
-    matchMode ? (computerTurn() ? '电脑回合' : '你的回合') : '当前回合';
-  byId('current').textContent = names[state.turn]+(state.winner?'获胜':state.deploying?'部署':'行动');
-  const resultText = state.winReason === 'noMoves' ? names[3 - state.winner]+'无子可动，判负。' : '已抵达对方底线。';
-  byId('prompt').textContent = feedback || (state.winner?resultText:state.deploying?'获得一枚奖励棋子，请选择部署位置。':selected!==null?'点击标记的空格完成移动。':'请选择一枚可移动的己方棋子。');
-  byId('round').textContent = '第 '+(1+Math.floor((state.step-(state.winner?1:0))/2))+' 回合';
+  byId('turnlabel').textContent = state.winner ? text.gameOver : watching ? text.aiMatch :
+    matchMode ? (computerTurn() ? text.computerTurn : text.yourTurn) : text.currentTurn;
+  const side = sideName(state.turn);
+  byId('current').textContent = state.winner ? text.wins(side) : state.deploying ? text.toDeploy(side) : text.toMove(side);
+  const resultText = state.winReason === 'noMoves' ? text.noMoves(sideName(3 - state.winner)) : text.reachedRank;
+  byId('prompt').textContent = feedback ? text[feedback] : state.winner ? resultText : state.deploying ? text.deployBonus : selected !== null ? text.chooseTarget : text.choosePiece;
+  byId('round').textContent = text.round(1+Math.floor((state.step-(state.winner?1:0))/2));
   if (playbackState === 'ready') {
-    byId('current').textContent = '青菌方先行';
-    byId('prompt').textContent = '选好营养点规则后，点击「开始对弈」。';
+    byId('current').textContent = text.greenFirst;
+    byId('prompt').textContent = text.readyPrompt;
   } else if (computerTurn()) {
-    byId('prompt').textContent = playbackState === 'paused' ? '对弈已暂停。' : state.deploying ? '电脑正在部署奖励棋子…' : '电脑正在思考…';
+    byId('prompt').textContent = playbackState === 'paused' ? text.pausedPrompt : state.deploying ? text.deployingPrompt : text.thinkingPrompt;
   }
-  byId('players').innerHTML = [1,2].map(side => '<div class="player '+(state.turn===side?'active ':'')+(side===2?'rp':'')+'"><div>'+piece(side)+'<b>'+names[side]+'</b>'+(matchMode ? '<span class="controller">'+(isComputerSide(side)?'电脑':'你')+'</span>' : '')+'</div><span class="count">'+state.cells.filter(value=>value===side).length+'<small>枚</small></span></div>').join('');
+  byId('players').innerHTML = [1,2].map(player => {
+    const count = state.cells.filter(value => value === player).length;
+    const controller = matchMode ? '<span class="controller">'+(isComputerSide(player)?text.computer:text.you)+'</span>' : '';
+    return '<div class="player '+(state.turn===player?'active ':'')+(player===2?'rp':'')+'"><div>'+piece(player)+'<b>'+sideName(player)+'</b>'+controller+'</div><span class="count">'+count+'<small>'+text.pieceUnit(count)+'</small></span></div>';
+  }).join('');
   byId('claim').textContent = nutrientStatus();
-  byId('moves').textContent = history.length+' 条';
-  byId('log').innerHTML = history.length ? history.map((entry,index) => '<div class="entry"><time>'+String(index+1).padStart(2,'0')+'</time><b class="dot '+(entry.before.turn===2?'red':'')+'"></b><span>'+names[entry.before.turn]+(entry.source===null?'部署':'移动')+(entry.converted?' · 同化 '+entry.converted+' 枚':'')+(entry.nutrientNote?'<small class="entry-note">'+entry.nutrientNote+'</small>':'')+'</span><strong>'+(entry.source===null?'＋':coord(entry.source)+' → ')+coord(entry.dest)+'</strong></div>').reverse().join('') : '<div class="empty"><i>'+icon('sprout')+'</i>等待第一步落子</div>';
+  byId('moves').textContent = text.entries(history.length);
+  byId('log').innerHTML = history.length ? history.map(renderEntry).reverse().join('') : '<div class="empty"><i>'+icon('sprout')+'</i>'+text.emptyLog+'</div>';
   byId('undo').hidden = watching;
   byId('undo').disabled = watching || !history.some(entry => !isComputerSide(entry.before.turn));
   const playback = byId('playback');
   playback.hidden = !watching;
   playback.disabled = Boolean(state.winner);
-  playback.textContent = playbackActions[playbackState];
+  playback.textContent = text.playback[playbackState];
+  if (state.winner) renderResult(last.dest);
 }
 function tone() {
   if (!sound) return;
@@ -167,39 +188,37 @@ function clickSquare(index) {
   if (state.winner || computerTurn()) return;
   if (state.flipped[index]) {
     render(state.variant === 'double' && Game.nutrientArea.includes(index)
-      ? '死子仍可支援己子。营养点投放时，中心九格内已有的死子会被清除。'
-      : '这枚死子永久占格，仍计入同色棋子的邻接数。');
+      ? 'flippedInZone' : 'flippedSupport');
     return;
   }
   if (!state.deploying && state.cells[index]===state.turn) {
-    if (!Game.movable(state,index)) { render('这枚棋子周围需要至少两枚己方棋子。'); return; }
+    if (!Game.movable(state,index)) { render('needsTwo'); return; }
     selected = selected === index ? null : index;
     render(); return;
   }
-  if (selected===null && !state.deploying) { render('请先选择周围有两枚己子的己方棋子。'); return; }
+  if (selected===null && !state.deploying) { render('selectFirst'); return; }
   const next = Game.play(state,selected,index);
   if (!next) {
     render(!state.cells[index] && Game.surroundedAfterMove(state, selected, index)
-      ? '同化后落子仍被三面围住，请选择其他位置。'
-      : '请选择标记的空格，与己方棋子相邻。');
+      ? 'surrounded' : 'unsupported');
     return;
   }
   commitMove(selected, index, next);
 }
+function renderResult(dest) {
+  const winner = sideName(state.winner);
+  byId('result').classList.toggle('red-result', state.winner === 2);
+  byId('resultPiece').innerHTML = piece(state.winner);
+  byId('resultLabel').textContent = text.gameOver+' · '+byId('round').textContent;
+  byId('resultTitle').textContent = matchMode && matchMode !== selfPlayMode
+    ? (isComputerSide(state.winner) ? text.computerWins : text.youWin) : text.wins(winner);
+  byId('resultReason').textContent = state.winReason === 'noMoves'
+    ? text.noMovesResult(sideName(3 - state.winner), winner) : text.rankResult(winner, coord(dest));
+}
 function commitMove(source, dest, next) {
-  history.push({before:state, source, dest, converted:next.changed.length, nutrientNote:nutrientEvent(state, next)});
+  history.push({before:state, after:next, source, dest});
   state = next; selected = null; tone(); render();
   if (state.winner) {
-    const winner = names[state.winner];
-    byId('result').classList.toggle('red-result', state.winner === 2);
-    byId('resultPiece').innerHTML = piece(state.winner);
-    byId('resultLabel').textContent = '对局结束 · ' + byId('round').textContent;
-    byId('resultTitle').textContent = matchMode && matchMode !== selfPlayMode
-      ? (isComputerSide(state.winner) ? '电脑获胜' : '你赢了')
-      : winner + '获胜';
-    byId('resultReason').textContent = state.winReason === 'noMoves'
-      ? names[3 - state.winner] + '已无合法走法，' + winner + '获胜。'
-      : winner + '落子 ' + coord(dest) + '，率先抵达对方底线。';
     byId('result').showModal();
     return;
   }
@@ -221,17 +240,42 @@ byId('undo').onclick = () => {
   }
   selected = null; render(); scheduleComputer();
 };
-byId('sound').onclick = () => {
-  sound = !sound;
-  byId('sound').innerHTML = '<i>'+icon(sound?'volume':'sound')+'</i><span>音效'+(sound?'开':'关')+'</span>';
-  byId('sound').setAttribute('aria-pressed',String(sound)); byId('sound').title = sound?'关闭音效':'开启音效'; tone();
-};
-function dialog(title,html,action,onConfirm) {
+function renderSound() {
+  const button = byId('sound');
+  const label = sound ? text.soundOn : text.soundOff;
+  button.querySelector('i').innerHTML = icon(sound ? 'volume' : 'sound');
+  button.querySelector('span').textContent = label;
+  button.setAttribute('aria-label', label);
+  button.setAttribute('aria-pressed', String(sound));
+  button.title = sound ? text.disableSound : text.enableSound;
+}
+byId('sound').onclick = () => { sound = !sound; renderSound(); tone(); };
+function renderDialog(kind) {
+  if (kind === 'rules') {
+    const double = state.variant === 'double';
+    const book = text.rulebook;
+    const sections = [book.setup, book.move, book.convert, book.isolation(double), book.drop(double)];
+    if (double) sections.push(book.refill);
+    sections.push(book.win);
+    byId('dialogTitle').textContent = text.rules+' · '+text[state.variant];
+    byId('dialogText').innerHTML = sections.map(([heading, body]) => '<p><b>'+heading+'</b> '+body+'</p>').join('');
+    byId('confirm').textContent = text.gotIt;
+  } else {
+    const copy = text[kind];
+    byId('dialogTitle').textContent = copy.title;
+    byId('dialogText').innerHTML = '<p>'+copy.body+'</p>';
+    byId('confirm').textContent = copy.action;
+  }
+}
+function dialog(kind, onConfirm) {
   cancelComputer();
-  byId('dialogTitle').textContent=title; byId('dialogText').innerHTML=html;
-  byId('confirm').textContent=action; byId('cancel').hidden=!onConfirm; byId('cancel').textContent='取消';
+  renderDialog(kind);
+  byId('cancel').hidden = !onConfirm;
+  byId('cancel').autofocus = Boolean(onConfirm);
+  byId('dialogTitle').autofocus = kind === 'rules';
   byId('confirm').onclick=()=>{byId('modal').close(); if(onConfirm) onConfirm();};
   byId('modal').showModal();
+  byId('modal').scrollTop = 0;
 }
 byId('cancel').onclick = () => byId('modal').close();
 function newGame(mode, variant = state.variant, selfPlayStart = 'ready') {
@@ -249,24 +293,48 @@ function changeSettings() {
   if (beforeStart || state.winner) { newGame(mode, variant); return; }
   byId('mode').value = String(matchMode);
   byId('variant').value = state.variant;
-  dialog('切换对局设置？','<p>切换后将清空当前棋局和行动记录。</p>','确认切换',()=>newGame(mode, variant));
+  dialog('settingsDialog',()=>newGame(mode, variant));
 }
 byId('mode').onchange = changeSettings;
 byId('variant').onchange = changeSettings;
 byId('modal').addEventListener('close', scheduleComputer);
-byId('restart').onclick = () => dialog('重新开始对弈？','<p>当前棋局和行动记录将清空，青菌方重新先行。</p>','重新开始',()=>newGame(matchMode));
-byId('rules').onclick = () => {
-  const double = state.variant === 'double';
-  const isolation = '<p><b>孤子翻面</b>　每次落子后，双方八邻格内没有同色棋子的活子同时翻面。'
-    +(double ? '死子在被清除前仍占格。' : '死子永久占格。')+'死子仍算作己子，可支持选子、落点和部署。</p>';
-  const release = double
-    ? '每次实际投放时，E5 及周围八格内的活子翻面留在原格，原有的死子清除。失去最后一枚邻接己子的活子也会翻面。'
-    : '投放时，E5 及周围八格内的双方棋子全部翻面，原有的死子保留。';
-  const nutrient = '<p><b>营养点</b>　第五回合青菌方走完后首投。'+release
-    +'首投结算后，若 E5 仍有棋子，营养点永久封闭。若 E5 为空，率先抵达的一方获得一枚奖励棋子，按落子规则部署后轮到对方。</p>';
-  const refill = double ? '<p><b>第二次投放</b>　第十回合赤菌方完成行动（含奖励部署）后，若首枚已领取且 E5 为空，就在 E5 补投一次。双方都可以领取，包括拿过首枚的一方。条件未满足则跳过，本局不再补投。</p>' : '';
-  dialog('游戏规则 · '+(double ? '双投' : '经典单投'),
-    '<p><b>开局</b>　双方各有八枚棋子，分列两端底线，青菌方先行。</p><p><b>移动</b>　选取八邻格内至少有两枚己子的棋子，移至任意空格。移开后，落点的八邻格内须仍有至少一枚其他己子。</p><p><b>三气同化</b>　移动或部署后，逐枚检查落点上下左右的敌子。某枚敌子自身的四邻格中有至少三格被己子占据，就只同化这一枚。若多枚同时满足，则同时变色。移动和部署都先试算同化：若落子自身仍被至少三面敌子包围，该步无效；若反包围后敌子只占两面或更少，则可落子。抵达底线也须通过这一判定。边线不计数，死子参与计数且变色后仍保持翻面。</p>'+isolation+nutrient+refill+'<p><b>获胜</b>　率先将己方棋子移至或部署至对方底线，即获胜。轮到一方行动时，若没有任何合法走法，该方自动判负。</p>','知道了');
+byId('restart').onclick = () => dialog('restartDialog',()=>newGame(matchMode));
+byId('rules').onclick = () => dialog('rules');
+
+const languageKey = 'myceliumChess.language';
+function preferredLanguage() {
+  try {
+    const saved = localStorage.getItem(languageKey);
+    if (saved === 'en' || saved === 'zh-CN') return saved;
+  } catch {}
+  for (const tag of navigator.languages || [navigator.language]) {
+    const language = tag.split('-')[0].toLowerCase();
+    if (language === 'en') return 'en';
+    if (language === 'zh') return 'zh-CN';
+  }
+  return 'zh-CN';
+}
+const languageButton = byId('language');
+function applyLanguage(language) {
+  text = translations[language];
+  document.documentElement.lang = language;
+  document.querySelectorAll('[data-i18n]').forEach(element => {
+    element.textContent = text[element.dataset.i18n];
+  });
+  byId('board').setAttribute('aria-label', text.board);
+  const otherLanguage = language === 'en' ? 'zh-CN' : 'en';
+  const other = translations[otherLanguage];
+  languageButton.lang = otherLanguage;
+  languageButton.setAttribute('aria-label', other.switchTo);
+  languageButton.title = other.switchTo;
+  languageButton.querySelector('span').textContent = other.languageName;
+  renderSound();
+}
+languageButton.onclick = () => {
+  const language = languageButton.lang;
+  applyLanguage(language);
+  render(feedbackKey);
+  try { localStorage.setItem(languageKey, language); } catch {}
 };
-byId('modal').setAttribute('aria-labelledby','dialogTitle');
+applyLanguage(preferredLanguage());
 newGame(0, 'single');
