@@ -87,14 +87,17 @@ const squares = Array.from({length:81}, (_,index) => {
 });
 function nutrientStatus(copy) {
   if (state.sealed) return copy.sealed;
-  if (state.step < Game.nutrientStep) return state.winner ? copy.endedBeforeDrop : copy.dropTiming;
+  const untilFirst = Game.nutrientStep - state.step;
+  if (state.winner && (untilFirst > 0 || (untilFirst === 0 && !state.pulse))) return copy.endedBeforeDrop;
+  if (untilFirst > 0) return copy.dropTiming(untilFirst / 2);
   const owner = sideName(state.owner, copy);
   if (state.variant !== 'double') return state.owner ? copy.claimed(owner) : copy.available;
   const first = state.owner ? copy.firstClaimed(owner) : copy.firstAvailable;
   if (state.secondOwner === 0) return first+' · '+copy.secondAvailable;
   if (state.secondOwner) return first+' · '+copy.secondClaimed(sideName(state.secondOwner, copy));
   if (state.step >= Game.secondNutrientStep) return first+' · '+copy.noRefill;
-  return state.winner ? first : first+' · '+copy.refillTiming;
+  const untilRefill = Game.secondNutrientStep - state.step;
+  return state.winner ? first : first+' · '+copy.refillTiming(untilRefill / 2);
 }
 function turnTitle(copy) {
   if (playbackState === 'ready') return copy.greenFirst;
