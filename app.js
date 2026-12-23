@@ -1,7 +1,7 @@
 'use strict';
 const byId = id => document.getElementById(id);
 let text = translations['zh-CN'];
-const sideName = side => side === 1 ? text.green : text.red;
+const sideName = (side, copy = text) => side === 1 ? copy.green : copy.red;
 const coord = index => String.fromCharCode(65 + index % 9) + (9 - Math.floor(index / 9));
 const icons = {
   sound:'M4 10h4l5-4v16l-5-4H4z M17 10l5 7m0-7-5 7',
@@ -85,15 +85,40 @@ const squares = Array.from({length:81}, (_,index) => {
   byId('board').append(square);
   return square;
 });
-function nutrientStatus() {
-  if (state.sealed) return text.sealed;
-  if (state.step < Game.nutrientStep) return state.winner ? text.endedBeforeDrop : text.dropTiming;
-  if (state.variant !== 'double') return state.owner ? text.claimed(sideName(state.owner)) : text.available;
-  const first = state.owner ? text.firstClaimed(sideName(state.owner)) : text.firstAvailable;
-  if (state.secondOwner === 0) return first+' · '+text.secondAvailable;
-  if (state.secondOwner) return first+' · '+text.secondClaimed(sideName(state.secondOwner));
-  if (state.step >= Game.secondNutrientStep) return first+' · '+text.noRefill;
-  return state.winner ? first : first+' · '+text.refillTiming;
+function nutrientStatus(copy) {
+  if (state.sealed) return copy.sealed;
+  if (state.step < Game.nutrientStep) return state.winner ? copy.endedBeforeDrop : copy.dropTiming;
+  const owner = sideName(state.owner, copy);
+  if (state.variant !== 'double') return state.owner ? copy.claimed(owner) : copy.available;
+  const first = state.owner ? copy.firstClaimed(owner) : copy.firstAvailable;
+  if (state.secondOwner === 0) return first+' · '+copy.secondAvailable;
+  if (state.secondOwner) return first+' · '+copy.secondClaimed(sideName(state.secondOwner, copy));
+  if (state.step >= Game.secondNutrientStep) return first+' · '+copy.noRefill;
+  return state.winner ? first : first+' · '+copy.refillTiming;
+}
+function turnTitle(copy) {
+  if (playbackState === 'ready') return copy.greenFirst;
+  const side = sideName(state.turn, copy);
+  if (state.winner) return copy.wins(side);
+  return state.deploying ? copy.toDeploy(side) : copy.toMove(side);
+}
+function turnPrompt(copy) {
+  if (playbackState === 'ready') return copy.readyPrompt;
+  if (computerTurn()) {
+    if (playbackState === 'paused') return copy.pausedPrompt;
+    return state.deploying ? copy.deployingPrompt : copy.thinkingPrompt;
+  }
+  if (feedbackKey) return copy[feedbackKey];
+  if (state.winner) return state.winReason === 'noMoves' ? copy.noMoves(sideName(3 - state.winner, copy)) : copy.reachedRank;
+  if (state.deploying) return copy.deployBonus;
+  return selected !== null ? copy.chooseTarget : copy.choosePiece;
+}
+function renderBilingualText(id, format) {
+  const element = byId(id);
+  const label = document.createElement('span');
+  label.textContent = format(text);
+  element.replaceChildren(label);
+  element.dataset.alternate = format(translations[languageButton.lang]);
 }
 function nutrientEvent(before, after) {
   if (after.pulse) {
@@ -144,23 +169,15 @@ function render(feedback = null) {
   Ink.renderArt(state.turn);
   byId('turnlabel').textContent = state.winner ? text.gameOver : watching ? text.aiMatch :
     matchMode ? (computerTurn() ? text.computerTurn : text.yourTurn) : text.currentTurn;
-  const side = sideName(state.turn);
-  byId('current').textContent = state.winner ? text.wins(side) : state.deploying ? text.toDeploy(side) : text.toMove(side);
-  const resultText = state.winReason === 'noMoves' ? text.noMoves(sideName(3 - state.winner)) : text.reachedRank;
-  byId('prompt').textContent = feedback ? text[feedback] : state.winner ? resultText : state.deploying ? text.deployBonus : selected !== null ? text.chooseTarget : text.choosePiece;
+  renderBilingualText('current', turnTitle);
+  renderBilingualText('prompt', turnPrompt);
   byId('round').textContent = text.round(1+Math.floor((state.step-(state.winner?1:0))/2));
-  if (playbackState === 'ready') {
-    byId('current').textContent = text.greenFirst;
-    byId('prompt').textContent = text.readyPrompt;
-  } else if (computerTurn()) {
-    byId('prompt').textContent = playbackState === 'paused' ? text.pausedPrompt : state.deploying ? text.deployingPrompt : text.thinkingPrompt;
-  }
   byId('players').innerHTML = [1,2].map(player => {
     const count = state.cells.filter(value => value === player).length;
     const controller = matchMode ? '<span class="controller">'+(isComputerSide(player)?text.computer:text.you)+'</span>' : '';
     return '<div class="player '+(state.turn===player?'active ':'')+(player===2?'rp':'')+'"><div>'+piece(player)+'<b>'+sideName(player)+'</b>'+controller+'</div><span class="count">'+count+'<small>'+text.pieceUnit(count)+'</small></span></div>';
   }).join('');
-  byId('claim').textContent = nutrientStatus();
+  renderBilingualText('claim', nutrientStatus);
   byId('moves').textContent = text.entries(history.length);
   byId('log').innerHTML = history.length ? history.map(renderEntry).reverse().join('') : '<div class="empty"><i>'+icon('sprout')+'</i>'+text.emptyLog+'</div>';
   byId('undo').hidden = watching;
